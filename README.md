@@ -15,13 +15,6 @@ InkyPi reports for your panel.
 - **A visual editor to fix the framing of individual photos**, e.g. to keep everyone's
   face in the frame of a group photo (see *Adjusting individual photos*).
 
-> **Status.** The code was tested offline (76 automated tests, including the editor
-> driven in a real Chromium browser, against a fake Google Photos server) and
-> against InkyPi `main` (November 2026). The Google
-> page parsing, the video marker, the size parameters and the `-no` thumbnail
-> parameter were checked against two real albums (30 and 229 items). It has
-> **not** yet been run on a Pi with a real panel, so please report anything odd.
-
 ---
 
 ## Install
