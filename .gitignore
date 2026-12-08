@@ -1,0 +1,45 @@
+# ---------------------------------------------------------------------------
+# NEVER commit these: they contain your private Google Photos album link/key
+# ---------------------------------------------------------------------------
+# Output of tools/spike_gphotos.py (page.html and report.json include the album key)
+spike_out*/
+spike_*/
+page.html
+report.json
+# Photos downloaded by the spike / helper scripts
+flagged_*.jpg
+video*_default.jpg
+video*_no_overlay.jpg
+# Local settings and secrets
+.env
+device.json
+*.local.json
+
+# Plugin cache (lives inside InkyPi's folders on the Pi, ignored here just in case)
+gphotos_album_cache/
+gphotos_album_previews/
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+
+# ---------------------------------------------------------------------------
+# Editors, OS, packaging
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*.zip

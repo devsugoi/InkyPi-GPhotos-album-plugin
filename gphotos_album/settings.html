@@ -1,0 +1,466 @@
+<div class="form-group">
+    <label for="album_url" class="form-label">Google Photos album link:</label>
+    <input type="text" id="album_url" name="album_url" class="form-input" required
+           placeholder="https://photos.app.goo.gl/...">
+    <small style="opacity:.7">The album must be shared so that anyone with the link can view it.
+        Changing the link resets the cache and starts the new album from scratch.</small>
+</div>
+
+<div class="form-group">
+    <label for="fit_mode" class="form-label">Photos that don't match the display shape:</label>
+    <select id="fit_mode" name="fit_mode" class="form-input">
+        <option value="crop">Crop to fill the screen</option>
+        <option value="blur">Fit whole photo with blurred background</option>
+        <option value="skip_portrait">Skip portrait photos (crop the rest)</option>
+    </select>
+
+    <label for="crop_anchor" class="form-label">Crop focus:</label>
+    <select id="crop_anchor" name="crop_anchor" class="form-input">
+        <option value="auto">Auto (favour the top of portrait photos)</option>
+        <option value="center">Center</option>
+        <option value="top">Top</option>
+    </select>
+</div>
+
+<div class="form-group">
+    <label for="videos" class="form-label">Videos in the album:</label>
+    <select id="videos" name="videos" class="form-input">
+        <option value="thumbnail">Show the video's thumbnail</option>
+        <option value="skip">Skip videos</option>
+    </select>
+
+    <label for="play_icon" class="form-label">Draw a play icon on video thumbnails:</label>
+    <select id="play_icon" name="play_icon" class="form-input">
+        <option value="no">No</option>
+        <option value="yes">Yes</option>
+    </select>
+
+    <div id="play_icon_position_group">
+        <label for="play_icon_position" class="form-label">Where to draw the play icon:</label>
+        <select id="play_icon_position" name="play_icon_position" class="form-input">
+            <option value="center">Center</option>
+            <option value="top_left">Top left corner</option>
+            <option value="top_right">Top right corner</option>
+            <option value="bottom_left">Bottom left corner</option>
+            <option value="bottom_right">Bottom right corner</option>
+        </select>
+    </div>
+</div>
+
+<div class="form-group">
+    <label for="order" class="form-label">Photo order:</label>
+    <select id="order" name="order" class="form-input">
+        <option value="sequential">Sequential (album order)</option>
+        <option value="shuffle">Shuffle (every photo once per round)</option>
+    </select>
+    <small style="opacity:.7">Minutes per photo = this plugin's <b>Refresh interval</b> (set when adding it to a
+        playlist), checked every <b>Plugin cycle interval</b> (Settings page).</small>
+
+    <label for="manual_action" class="form-label">When I press "Update Now":</label>
+    <select id="manual_action" name="manual_action" class="form-input">
+        <option value="next">Show the next photo</option>
+        <option value="previous">Show the previous photo</option>
+        <option value="random">Show a random photo</option>
+    </select>
+    <small style="opacity:.7">Applies once, then resets to "next" so scheduled refreshes keep moving forward.</small>
+</div>
+
+<div class="form-group">
+    <label for="sync_time" class="form-label">Update the local copy of the album at:</label>
+    <input type="time" id="sync_time" name="sync_time" class="form-input" value="00:00">
+
+    <label for="sync_every_days" class="form-label">Every how many days:</label>
+    <input type="number" id="sync_every_days" name="sync_every_days" class="form-input" min="1" max="365" value="1">
+
+    <label for="sync_now" class="form-label">Also sync the album at the next refresh:</label>
+    <select id="sync_now" name="sync_now" class="form-input">
+        <option value="no">No</option>
+        <option value="yes">Yes (one time)</option>
+    </select>
+    <small style="opacity:.7">Only new photos are downloaded. Removed photos are deleted from the device.</small>
+</div>
+
+<details class="form-group">
+    <summary class="form-label">Advanced</summary>
+    <label for="max_photos" class="form-label">Keep at most this many photos (0 = all, newest kept):</label>
+    <input type="number" id="max_photos" name="max_photos" class="form-input" min="0" value="0">
+
+    <label for="full_refresh_every" class="form-label">Re-download everything every N syncs (0 = never):</label>
+    <input type="number" id="full_refresh_every" name="full_refresh_every" class="form-input" min="0" value="0">
+
+    <label class="form-label">Display size override (leave empty to auto-detect):</label>
+    <input type="number" id="display_width" name="display_width" class="form-input" min="0" placeholder="width, e.g. 800">
+    <input type="number" id="display_height" name="display_height" class="form-input" min="0" placeholder="height, e.g. 480">
+</details>
+
+
+<details class="form-group" id="gp-editor-section">
+    <summary class="form-label">Adjust individual photos (keep everyone's face in frame)</summary>
+    <input type="hidden" id="photo_overrides" name="photo_overrides" value="">
+    <input type="hidden" id="show_photo" name="show_photo" value="">
+    <style>
+        #gp-editor-section .gp-note { opacity: .75; font-size: .85em; margin: 6px 0; }
+        #gp-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+        #gp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px;
+                   max-height: 340px; overflow-y: auto; padding: 2px; }
+        .gp-tile { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px;
+                   background: rgba(128,128,128,.15); cursor: pointer; overflow: hidden; aspect-ratio: 4 / 3; }
+        .gp-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .gp-tile.gp-adjusted { border-color: #2e86de; }
+        .gp-tile.gp-hidden img { opacity: .25; }
+        .gp-tile.gp-current { border-color: #e67e22; }
+        .gp-badge { position: absolute; left: 3px; bottom: 3px; font-size: 10px; line-height: 1;
+                    padding: 2px 4px; border-radius: 3px; background: rgba(0,0,0,.7); color: #fff; }
+        .gp-badge.gp-video { left: auto; right: 3px; top: 3px; bottom: auto; }
+        #gp-panel { border: 1px solid rgba(128,128,128,.5); border-radius: 8px; padding: 10px; margin: 8px 0; }
+        #gp-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        #gp-stage { position: relative; display: inline-block; max-width: 100%; overflow: hidden; line-height: 0;
+                    user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+        #gp-img { max-width: 100%; max-height: 60vh; display: block; }
+        #gp-rect { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.55);
+                   cursor: move; touch-action: none; box-sizing: border-box; }
+        #gp-rect.gp-off { display: none; }
+        .gp-controls { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+        .gp-controls label { display: flex; gap: 8px; align-items: center; }
+        .gp-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+        #gp-canvas { max-width: 100%; border: 1px solid rgba(128,128,128,.5); }
+    </style>
+    <div id="gp-msg" class="gp-note"></div>
+    <div id="gp-editor" hidden>
+        <div id="gp-toolbar">
+            <span id="gp-album-label"></span>
+            <select id="gp-album" class="form-input" style="width:auto" hidden></select>
+            <label><input type="checkbox" id="gp-only-adjusted"> Only adjusted photos</label>
+            <span id="gp-count" class="gp-note"></span>
+        </div>
+        <div id="gp-panel" hidden>
+            <div id="gp-head">
+                <button type="button" id="gp-prev" class="form-input" style="width:auto">&#9664; Previous</button>
+                <b id="gp-title"></b>
+                <button type="button" id="gp-next" class="form-input" style="width:auto">Next &#9654;</button>
+            </div>
+            <div id="gp-stage"><img id="gp-img" alt="" draggable="false"><div id="gp-rect"></div></div>
+            <div class="gp-note">Drag the bright frame (or tap a spot on the photo) to choose what appears on the
+                display. Everything outside the frame is cropped away.</div>
+            <div class="gp-controls">
+                <label>Zoom
+                    <input type="range" id="gp-zoom" min="1" max="4" step="0.05" value="1" style="flex:1">
+                    <span id="gp-zoomval">1.0&times;</span>
+                </label>
+                <label><input type="checkbox" id="gp-blur"> Fit the whole photo instead (blurred background)</label>
+                <label><input type="checkbox" id="gp-hide"> Don't show this photo</label>
+            </div>
+            <div>On the display:<br><canvas id="gp-canvas" width="320" height="192"></canvas></div>
+            <div class="gp-buttons" style="margin-top:8px">
+                <button type="button" id="gp-reset" class="form-input" style="width:auto">Reset this photo</button>
+                <button type="button" id="gp-show" class="form-input" style="width:auto">Show this photo next</button>
+                <button type="button" id="gp-close" class="form-input" style="width:auto">Close</button>
+            </div>
+            <div id="gp-show-msg" class="gp-note"></div>
+        </div>
+        <div id="gp-grid"></div>
+        <div class="gp-note">Adjustments are kept when you press <b>Save</b>. To try them, press <b>Update Now</b>
+            (no need to save first). Colours on the e-ink screen differ from this preview.</div>
+    </div>
+    <script type="application/json" id="gp-data">{{ (gphotos_albums or {})|tojson }}</script>
+</details>
+
+{% if gphotos_status %}
+<div class="form-group">
+    <label class="form-label">Cached albums:</label>
+    {% for row in gphotos_status %}
+    <div style="margin-bottom:8px">
+        <b>{{ row.title }}</b> &mdash; {{ row.photos }} of {{ row.total }} photos downloaded, last synced {{ row.last_sync }}
+        {% if row.error %}<br><span style="color:#c0392b">Last error: {{ row.error }}</span>{% endif %}
+        {% for w in row.warnings %}<br><span style="color:#b9770e">{{ w }}</span>{% endfor %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const fields = ['album_url', 'fit_mode', 'crop_anchor', 'videos', 'play_icon', 'play_icon_position', 'order',
+                        'manual_action', 'sync_time', 'sync_every_days', 'sync_now', 'max_photos',
+                        'full_refresh_every', 'display_width', 'display_height'];
+        if (typeof loadPluginSettings !== 'undefined' && loadPluginSettings) {
+            fields.forEach(name => {
+                const el = document.getElementById(name);
+                if (el && pluginSettings[name] !== undefined && pluginSettings[name] !== '') {
+                    el.value = pluginSettings[name];
+                }
+            });
+        }
+        // the icon position only matters when the play icon is switched on
+        const icon = document.getElementById('play_icon');
+        const showPosition = () => {
+            document.getElementById('play_icon_position_group').style.display = icon.value === 'yes' ? '' : 'none';
+        };
+        icon.addEventListener('change', showPosition);
+        showPosition();
+    });
+</script>
+
+<script>
+// ===== BEGIN PURE (checked against the Python code by the test-suite) =====
+function gpNormalizeUrl(url) {
+    url = (url || '').trim();
+    if (url && url.indexOf('://') === -1) url = 'https://' + url;
+    return url.replace(/\/+$/, '');
+}
+function gpCacheKey(url) {
+    const bytes = new TextEncoder().encode(url);
+    const prime = 0x100000001b3n, mask = (1n << 64n) - 1n;
+    let h = 0xcbf29ce484222325n;
+    for (const b of bytes) h = ((h ^ BigInt(b)) * prime) & mask;
+    return h.toString(16).padStart(16, '0');
+}
+function gpWindow(w, h, aspect, x, y, z) {
+    z = Math.max(1, Math.min(4, z));
+    let bw, bh;
+    if (w / h > aspect) { bh = h; bw = h * aspect; } else { bw = w; bh = w / aspect; }
+    const ww = bw / z, wh = bh / z;
+    const left = Math.max(0, Math.min(w - ww, x * w - ww / 2));
+    const top = Math.max(0, Math.min(h - wh, y * h - wh / 2));
+    return { left: left, top: top, width: ww, height: wh };
+}
+// Where "crop to fill" puts the window by default (focusY: 0.5 centre, 0 top, 0.3 portrait "auto")
+function gpDefaultCenter(w, h, aspect, focusY) {
+    const win = gpWindow(w, h, aspect, 0.5, 0.5, 1);
+    const top = (h - win.height) * focusY;
+    return { x: 0.5, y: (top + win.height / 2) / h };
+}
+// ===== END PURE =====
+
+document.addEventListener('DOMContentLoaded', function () {
+    const dataEl = document.getElementById('gp-data');
+    if (!dataEl) return;
+    const $ = function (id) { return document.getElementById(id); };
+    let DATA = {};
+    try { DATA = JSON.parse(dataEl.textContent || '{}'); } catch (e) { DATA = {}; }
+    const PREVIEW_BASE = '/static/gphotos_album';
+    const hidden = $('photo_overrides');
+    let overrides = {};
+    try {
+        const saved = (typeof pluginSettings !== 'undefined' && pluginSettings.photo_overrides) || '';
+        overrides = saved ? JSON.parse(saved) : {};
+    } catch (e) { overrides = {}; }
+    if (!overrides || typeof overrides !== 'object') overrides = {};
+
+    let album = null, albumKey = null, list = [], cur = null, curIndex = -1;
+    const stage = $('gp-stage'), img = $('gp-img'), rect = $('gp-rect');
+
+    function save() {
+        hidden.value = Object.keys(overrides).length ? JSON.stringify(overrides) : '';
+    }
+    function aspect() { return album ? album.size[0] / album.size[1] : 800 / 480; }
+    function focusY(photo) {
+        const sel = $('crop_anchor') ? $('crop_anchor').value : 'auto';
+        if (sel === 'top') return 0; if (sel === 'center') return 0.5;
+        return (photo.w && photo.h && photo.w < photo.h) ? 0.3 : 0.5;
+    }
+    function globalBlur() { return $('fit_mode') && $('fit_mode').value === 'blur'; }
+
+    // ---------- album selection (auto-match the link typed above) ----------
+    function matchingKey() {
+        const input = $('album_url');
+        return input && input.value.trim() ? gpCacheKey(gpNormalizeUrl(input.value)) : null;
+    }
+    function chooseAlbum() {
+        const keys = Object.keys(DATA), sel = $('gp-album'), msg = $('gp-msg');
+        $('gp-editor').hidden = keys.length === 0;
+        if (!keys.length) {
+            msg.textContent = 'No photos downloaded yet. Enter the album link, press Update Now, wait a minute, then reopen this page.';
+            album = null; return;
+        }
+        const match = matchingKey();
+        sel.innerHTML = '';
+        keys.forEach(function (k) {
+            const o = document.createElement('option');
+            o.value = k; o.textContent = DATA[k].title + ' (' + DATA[k].photos.length + ' photos)';
+            sel.appendChild(o);
+        });
+        if (match && DATA[match]) {
+            sel.value = match; sel.hidden = true; msg.textContent = '';
+            $('gp-album-label').textContent = 'Album: ' + DATA[match].title;
+        } else {
+            sel.hidden = false;
+            sel.value = (albumKey && DATA[albumKey]) ? albumKey : keys[0];
+            $('gp-album-label').textContent = '';
+            msg.textContent = 'The photos of the link above are not downloaded yet (press Update Now and reopen this page). You can adjust photos of an album that is already downloaded:';
+        }
+        albumKey = sel.value; album = DATA[albumKey];
+        buildGrid();
+    }
+
+    // ---------- grid ----------
+    function entryFor(id) { return overrides[id]; }
+    function badgeText(o) {
+        if (!o) return '';
+        if (o.h) return 'hidden';
+        if (o.m === 'blur') return 'fit';
+        if (o.x !== undefined) return 'crop';
+        return '';
+    }
+    function decorate(tile, photo) {
+        const o = entryFor(photo.id), t = badgeText(o);
+        tile.classList.toggle('gp-adjusted', !!t);
+        tile.classList.toggle('gp-hidden', !!(o && o.h));
+        let b = tile.querySelector('.gp-badge:not(.gp-video)');
+        if (t) {
+            if (!b) { b = document.createElement('span'); b.className = 'gp-badge'; tile.appendChild(b); }
+            b.textContent = t;
+        } else if (b) { b.remove(); }
+    }
+    function buildGrid() {
+        const grid = $('gp-grid'); grid.innerHTML = '';
+        const only = $('gp-only-adjusted').checked;
+        list = album.photos.filter(function (p) { return !only || badgeText(entryFor(p.id)); });
+        $('gp-count').textContent = list.length + ' of ' + album.photos.length + ' photos';
+        list.forEach(function (photo, i) {
+            const tile = document.createElement('button');
+            tile.type = 'button'; tile.className = 'gp-tile'; tile.dataset.id = photo.id;
+            const im = document.createElement('img');
+            im.loading = 'lazy'; im.alt = ''; im.src = PREVIEW_BASE + '/' + albumKey + '/' + photo.p;
+            tile.appendChild(im);
+            if (photo.v) { const v = document.createElement('span'); v.className = 'gp-badge gp-video'; v.textContent = '\u25B6'; tile.appendChild(v); }
+            tile.addEventListener('click', function () { openPhoto(i); });
+            decorate(tile, photo);
+            grid.appendChild(tile);
+        });
+    }
+    function refreshTile(photo) {
+        const tile = $('gp-grid').querySelector('[data-id="' + CSS.escape(photo.id) + '"]');
+        if (tile) decorate(tile, photo);
+    }
+
+    // ---------- single-photo editor ----------
+    function openPhoto(i) {
+        if (i < 0 || i >= list.length) return;
+        curIndex = i;
+        const photo = list[i], o = entryFor(photo.id) || {};
+        cur = { photo: photo, x: 0.5, y: 0.5, z: 1, blur: false, hide: !!o.h, touched: false, modeSet: o.m !== undefined };
+        cur.blur = o.m ? o.m === 'blur' : globalBlur();
+        if (o.x !== undefined) { cur.x = o.x; cur.y = o.y; cur.z = o.z || 1; cur.touched = true; }
+        $('gp-panel').hidden = false;
+        $('gp-title').textContent = 'Photo ' + (i + 1) + ' of ' + list.length + (photo.v ? ' (video)' : '');
+        $('gp-show-msg').textContent = '';
+        $('gp-grid').querySelectorAll('.gp-current').forEach(function (t) { t.classList.remove('gp-current'); });
+        const tile = $('gp-grid').querySelector('[data-id="' + CSS.escape(photo.id) + '"]');
+        if (tile) tile.classList.add('gp-current');
+        img.onload = function () {
+            if (!cur.touched) {
+                const c = gpDefaultCenter(img.naturalWidth, img.naturalHeight, aspect(), focusY(photo));
+                cur.x = c.x; cur.y = c.y;
+            }
+            syncControls(); layout(); drawCanvas();
+        };
+        img.src = PREVIEW_BASE + '/' + albumKey + '/' + photo.p;
+        if (img.complete && img.naturalWidth) img.onload();
+        $('gp-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    function syncControls() {
+        $('gp-zoom').value = cur.z; $('gp-zoomval').textContent = cur.z.toFixed(1) + '\u00D7';
+        $('gp-blur').checked = cur.blur; $('gp-hide').checked = cur.hide;
+        $('gp-zoom').disabled = cur.blur;
+    }
+    function layout() {
+        rect.classList.toggle('gp-off', cur.blur);
+        const w = img.clientWidth, h = img.clientHeight;
+        if (!w || !h) return;
+        const win = gpWindow(w, h, aspect(), cur.x, cur.y, cur.z);
+        cur.x = (win.left + win.width / 2) / w; cur.y = (win.top + win.height / 2) / h;
+        rect.style.left = win.left + 'px'; rect.style.top = win.top + 'px';
+        rect.style.width = win.width + 'px'; rect.style.height = win.height + 'px';
+    }
+    function commit() {
+        const photo = cur.photo, e = {};
+        if (cur.hide) e.h = true;
+        if (cur.modeSet) e.m = cur.blur ? 'blur' : 'crop';
+        if (!cur.blur && cur.touched) {
+            e.x = Math.round(cur.x * 10000) / 10000; e.y = Math.round(cur.y * 10000) / 10000;
+            e.z = Math.round(cur.z * 100) / 100;
+        }
+        if (Object.keys(e).length) overrides[photo.id] = e; else delete overrides[photo.id];
+        save(); refreshTile(photo);
+        if ($('gp-only-adjusted').checked) $('gp-count').textContent = '(filter updates when you reopen the list)';
+    }
+    function drawCanvas() {
+        const cv = $('gp-canvas'), ctx = cv.getContext('2d');
+        cv.width = 320; cv.height = Math.round(320 / aspect());
+        const nw = img.naturalWidth, nh = img.naturalHeight;
+        if (!nw) return;
+        ctx.fillStyle = '#888'; ctx.fillRect(0, 0, cv.width, cv.height);
+        if (cur.blur) {
+            const s = Math.max(cv.width / nw, cv.height / nh);
+            if ('filter' in ctx) ctx.filter = 'blur(8px)';
+            ctx.drawImage(img, (cv.width - nw * s) / 2, (cv.height - nh * s) / 2, nw * s, nh * s);
+            if ('filter' in ctx) ctx.filter = 'none';
+            const f = Math.min(cv.width / nw, cv.height / nh);
+            ctx.drawImage(img, (cv.width - nw * f) / 2, (cv.height - nh * f) / 2, nw * f, nh * f);
+        } else {
+            const win = gpWindow(nw, nh, aspect(), cur.x, cur.y, cur.z);
+            ctx.drawImage(img, win.left, win.top, win.width, win.height, 0, 0, cv.width, cv.height);
+        }
+    }
+    function update(touchedCrop) {
+        if (touchedCrop) cur.touched = true;
+        syncControls(); layout(); drawCanvas(); commit();
+    }
+
+    // dragging: pointer events work for mouse, pen and touch
+    let drag = null;
+    function setCenterFromPointer(ev, offX, offY) {
+        const box = img.getBoundingClientRect();
+        const w = box.width, h = box.height;
+        const cx = ev.clientX - box.left - offX, cy = ev.clientY - box.top - offY;
+        cur.x = Math.max(0, Math.min(1, cx / w)); cur.y = Math.max(0, Math.min(1, cy / h));
+        update(true);
+    }
+    stage.addEventListener('pointerdown', function (ev) {
+        if (!cur || cur.blur) return;
+        const box = img.getBoundingClientRect();
+        const win = gpWindow(box.width, box.height, aspect(), cur.x, cur.y, cur.z);
+        const cxPx = win.left + win.width / 2, cyPx = win.top + win.height / 2;
+        const onRect = ev.target === rect;
+        drag = { offX: onRect ? ev.clientX - box.left - cxPx : 0, offY: onRect ? ev.clientY - box.top - cyPx : 0 };
+        stage.setPointerCapture(ev.pointerId);
+        setCenterFromPointer(ev, drag.offX, drag.offY);
+        ev.preventDefault();
+    });
+    stage.addEventListener('pointermove', function (ev) { if (drag) setCenterFromPointer(ev, drag.offX, drag.offY); });
+    ['pointerup', 'pointercancel'].forEach(function (n) { stage.addEventListener(n, function () { drag = null; }); });
+    window.addEventListener('resize', function () { if (cur) layout(); });
+
+    $('gp-zoom').addEventListener('input', function () { cur.z = parseFloat(this.value); update(true); });
+    $('gp-blur').addEventListener('change', function () { cur.blur = this.checked; cur.modeSet = true; update(false); });
+    $('gp-hide').addEventListener('change', function () { cur.hide = this.checked; update(false); });
+    $('gp-reset').addEventListener('click', function () {
+        delete overrides[cur.photo.id]; save(); refreshTile(cur.photo);
+        openPhoto(curIndex);
+    });
+    $('gp-close').addEventListener('click', function () {
+        $('gp-panel').hidden = true; cur = null;
+        $('gp-grid').querySelectorAll('.gp-current').forEach(function (t) { t.classList.remove('gp-current'); });
+    });
+    $('gp-prev').addEventListener('click', function () { openPhoto(curIndex - 1); });
+    $('gp-next').addEventListener('click', function () { openPhoto(curIndex + 1); });
+    $('gp-show').addEventListener('click', function () {
+        $('show_photo').value = cur.photo.id;
+        $('gp-show-msg').textContent = 'Now press Update Now: this photo will be shown on the display, with your adjustments.';
+    });
+    $('gp-only-adjusted').addEventListener('change', function () { if (album) buildGrid(); });
+    $('gp-album').addEventListener('change', function () { albumKey = this.value; album = DATA[albumKey]; $('gp-panel').hidden = true; cur = null; buildGrid(); });
+    if ($('album_url')) $('album_url').addEventListener('change', chooseAlbum);
+
+    // The page's own handler has already read the form when this runs, so the one-shot value is used once.
+    document.querySelectorAll('button[onclick^="handleAction("]').forEach(function (b) {
+        b.addEventListener('click', function () {
+            setTimeout(function () { $('show_photo').value = ''; $('gp-show-msg').textContent = ''; }, 0);
+        });
+    });
+
+    save();          // keep the hidden field in sync with the saved overrides
+    chooseAlbum();
+});
+</script>
