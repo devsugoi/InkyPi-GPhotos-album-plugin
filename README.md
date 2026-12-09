@@ -263,7 +263,7 @@ inkypi-gphotos-album-plugin/
     store.py                  on-disk cache (manifest, state, photo files, previews)
     settings.html             settings form and the per-photo editor (HTML + JavaScript)
     plugin-info.json, icon.png
-  tests/test_gphotos_album.py 76 offline tests (fake Google server, JavaScript-vs-Python
+  tests/test_gphotos_album.py 79 offline tests (fake Google server, JavaScript-vs-Python
                               checks, and the editor in a real browser)
   tools/spike_gphotos.py      standalone script to inspect an album's page data
   README.md, .gitignore

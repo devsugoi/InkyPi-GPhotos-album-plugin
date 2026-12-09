@@ -916,8 +916,8 @@ from http.server import SimpleHTTPRequestHandler  # noqa: E402
 from jinja2 import Environment, FileSystemLoader, select_autoescape  # noqa: E402
 
 HARNESS = """<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body style="font-family:sans-serif;max-width:760px;margin:8px auto;padding:0 8px">
+<meta name="viewport" content="width=device-width, initial-scale=1">%(head_extra)s</head>
+<body style="font-family:sans-serif;max-width:760px;margin:8px auto;padding:0 8px">%(wrap_open)s
 <script>
 const pluginSettings = %(plugin_settings)s;
 const loadPluginSettings = true;
@@ -929,7 +929,7 @@ function handleAction(action) {   // the real page reads the form synchronously,
 <form id="settingsForm" onsubmit="return false">%(settings_html)s</form>
 <button type="button" id="update-now" onclick="handleAction()">Update Now</button>
 <button type="button" id="save-btn" onclick="handleAction('update_instance')">Save</button>
-</body></html>"""
+%(wrap_close)s</body></html>"""
 
 
 @pytest.fixture
@@ -947,10 +947,21 @@ def browser_page(env):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     pages = []
 
-    def open_page(plugin, saved_settings, viewport=None):
+    def open_page(plugin, saved_settings, viewport=None, theme=None):
         template = Environment(loader=FileSystemLoader(os.path.dirname(os.path.dirname(options.__file__))),
                                autoescape=select_autoescape(["html"])).get_template("gphotos_album/settings.html")
-        html = HARNESS % {"plugin_settings": json.dumps(saved_settings),
+        head_extra, wrap_open, wrap_close = "", "", ""
+        if theme:   # use InkyPi's real stylesheet and card colours, exactly as on the Pi
+            css_dir = env.tmp / "static" / "styles"
+            css_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy(os.path.join(os.path.dirname(os.path.dirname(options.__file__)), "..", "static", "styles", "main.css"),
+                        css_dir / "main.css")
+            head_extra = ('<link rel="stylesheet" href="/static/styles/main.css">'
+                          f'<script>document.documentElement.setAttribute("data-theme", "{theme}")</script>')
+            wrap_open = '<div id="card" style="background: var(--bg-secondary); padding: 12px; margin-top: 8px;">'
+            wrap_close = "</div>"
+        html = HARNESS % {"plugin_settings": json.dumps(saved_settings), "head_extra": head_extra,
+                          "wrap_open": wrap_open, "wrap_close": wrap_close,
                           "settings_html": template.render(**plugin.generate_settings_template())}
         (env.tmp / "harness.html").write_text(html, encoding="utf-8")
         page = browser.new_page(viewport=viewport or {"width": 900, "height": 1100})
@@ -1200,3 +1211,59 @@ def test_settings_page_shows_position_only_when_play_icon_is_on(env, browser_pag
     assert page.is_visible("#play_icon_position")
     fresh = browser_page(plugin, {})                     # a brand-new instance: icon off, field hidden
     assert not fresh.is_visible("#play_icon_position") and fresh.errors == []
+
+
+
+# =========================================================================== theme: text must be readable in light AND dark mode
+CONTRAST_JS = """() => {
+  const parse = c => { const p = c.match(/rgba?\\(([^)]+)\\)/)[1].split(',').map(parseFloat);
+                       return {r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1}; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+                     return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor);
+                       if (c.a > 0.5) return c; } return {r: 255, g: 255, b: 255, a: 1}; };
+  const opacityOf = el => { let o = 1; for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };
+  const bad = [];
+  document.querySelectorAll('#settingsForm *').forEach(el => {
+    if (['SCRIPT', 'STYLE', 'OPTION'].includes(el.tagName) || !el.getClientRects().length) return;
+    if (!Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim())) return;
+    const cs = getComputedStyle(el); if (cs.visibility === 'hidden') return;
+    const fg = parse(cs.color), bg = bgOf(el), op = opacityOf(el);
+    const mix = {r: fg.r * op + bg.r * (1 - op), g: fg.g * op + bg.g * (1 - op), b: fg.b * op + bg.b * (1 - op)};
+    const l1 = lum(mix), l2 = lum(bg), ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    if (ratio < 4.5) bad.push((el.id || el.className || el.tagName) + ' "' + el.textContent.trim().slice(0, 30) + '" ' + ratio.toFixed(2));
+  });
+  return bad;
+}"""
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_all_text_is_readable_in_the_inkypi_theme(env, browser_page, theme):
+    plugin = synced_plugin(env)
+    store = store_for(env)                              # make the status rows show an error and a warning too
+    manifest = store.load_manifest()
+    manifest["last_error"] = "2 photo download(s) failed."
+    manifest["warnings"] = ["The album page reports more photos than it listed; nothing was deleted."]
+    store.save_manifest(manifest)
+    saved = {"album_url": env.url, "play_icon": "yes",
+             "photo_overrides": json.dumps({STATE.album[0]["id"]: {"x": 0.2, "y": 0.5, "z": 1.5}})}
+    page = browser_page(plugin, saved, theme=theme)
+    page.open_details()
+    page.locator("#gp-grid .gp-tile").nth(0).click(); page.wait_for_timeout(500)
+    page.click("#gp-show")                                # reveals the "Now press Update Now" note
+    page.evaluate("document.querySelector('#settingsForm details:not(#gp-editor-section)').open = true")
+    assert page.is_visible("#gp-panel") and page.is_visible("#gp-show-msg")
+    problems = page.evaluate(CONTRAST_JS)
+    assert problems == [], f"low-contrast text in {theme} theme:\n" + "\n".join(problems)
+
+
+def test_page_does_not_scroll_sideways_on_a_phone_with_inkypis_stylesheet(env, browser_page):
+    """InkyPi keeps labels on one line (white-space: nowrap); ours must be allowed to wrap."""
+    plugin = synced_plugin(env)
+    saved = {"album_url": env.url, "play_icon": "yes"}
+    page = browser_page(plugin, saved, viewport={"width": 390, "height": 900}, theme="dark")
+    page.evaluate("document.querySelectorAll('#settingsForm details').forEach(d => d.open = true)")
+    page.locator("#gp-grid .gp-tile").nth(0).click(); page.wait_for_timeout(400)
+    wide = page.evaluate("""() => Array.from(document.querySelectorAll('#settingsForm *'))
+        .filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).map(e => e.id || e.className || e.tagName)""")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 392 and wide == [], wide
